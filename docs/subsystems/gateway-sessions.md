@@ -763,6 +763,22 @@ title readers all go through it. Orca's names are behind the same
 consent: each lookup asks it for Claude Code and Codex, and drops the
 names of one turned off.
 
+For `omp --session-dir DIR`, list the exact directories in
+`omp-session-dirs.json` in magpie's config folder, for example
+`["/home/me/runs/review", "/home/me/runs/build"]`. This local file is a
+JSON array of absolute paths (up to 64 KiB). A missing or invalid file
+adds no directories. Relative entries are ignored. List only trusted
+folders: the same session-read permission covers their conversations,
+usage and any enabled trace readers. The default, profile and XDG
+stores remain in use.
+
+[`ompExtraPaths`](../../internal/sessions/omp.go) looks for timestamped
+session files directly in each directory, without expanding globs.
+Sessions and Requests use the usual omp reader, including subagents and
+the advisor. A session ID already in the built-in stores takes precedence
+over an extra copy. Resume includes the quoted `--session-dir` for the
+extra store. See [`TestOmpSessionDir`](../../internal/sessions/omp_session_dir_test.go).
+
 `SettleReads` decides once, for an install with no `SessionReads`: one
 that kept a sessions cache (`sessions.json`) or a call cache
 (`calls-v*`) read sessions before, and keeps reading every agent

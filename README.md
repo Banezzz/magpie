@@ -263,6 +263,8 @@ Find them under Plugins › Discover › Gateway middleware. See [Gateway middle
 | **Context** | How full each request's context window is, how much came from the cache, and what fills it |
 | **Bills** | By account and by upstream key, and OTLP export to your own observability stack |
 
+Using `omp --session-dir`? List the [extra session directories](docs/subsystems/gateway-sessions.md#which-agents-sessions-magpie-reads) so Sessions and Usage include those runs.
+
 ### Sharing
 
 | | |

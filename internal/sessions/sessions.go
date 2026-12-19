@@ -1321,6 +1321,9 @@ func Dirs() []string {
 		{AntigravityAppDir(), antigravityConversations()},
 		{AntigravityInsidersDir(), filepath.Join(AntigravityInsidersDir(), "conversations")},
 	}
+	for _, dir := range ompSessionDirs() {
+		dirs = append(dirs, struct{ dir, sessions string }{dir, dir})
+	}
 	// the folder of Orca's chats' slots once, not each chat's
 	var shownAgy []string
 	for _, src := range agySources() {
@@ -3437,6 +3440,8 @@ func resumeCommand(distro, agent, id, cwd, path string) string {
 				return ""
 			}
 			run = "omp --profile " + profile + " --resume " + id
+		} else if distro == "" && path != "" && filepath.Dir(filepath.Dir(path)) != filepath.Join(OmpDir(), "sessions") && slices.Contains(ompSessionDirs(), filepath.Dir(path)) {
+			run = "omp --session-dir " + argQuote(filepath.Dir(path)) + " --resume " + id
 		}
 	case "droid":
 		run = "droid --resume " + id

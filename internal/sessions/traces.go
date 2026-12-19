@@ -105,22 +105,24 @@ func traceLineFiles() []file {
 		}
 	}
 	seen := map[string]bool{}
-	var ompRoots []string
 	if Reads("omp") {
-		ompRoots = ompSessionRoots()
-	}
-	for _, root := range ompRoots {
-		paths, _ := SessionGlob(filepath.Join(root, "*", "*.jsonl"))
-		for _, path := range paths {
-			if seen[path] {
-				continue
-			}
-			seen[path] = true
-			f := file{agent: "omp", path: path, main: true}
-			if stat(&f) {
-				files = append(files, f)
+		add := func(paths []string) {
+			for _, path := range paths {
+				if seen[path] {
+					continue
+				}
+				seen[path] = true
+				f := file{agent: "omp", path: path, main: true}
+				if stat(&f) {
+					files = append(files, f)
+				}
 			}
 		}
+		for _, root := range ompSessionRoots() {
+			paths, _ := SessionGlob(filepath.Join(root, "*", "*.jsonl"))
+			add(paths)
+		}
+		add(ompExtraPaths())
 	}
 	return allowed(append(files, geminiTraceFiles()...))
 }

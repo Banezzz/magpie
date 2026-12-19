@@ -263,6 +263,8 @@ magpie plugin options model-map '{"mapping": {"fast": "deepseek/deepseek-chat"}}
 | **上下文** | 每个请求的上下文窗口用了多满、多少来自缓存、被什么占着 |
 | **账单** | 按账号、按上游 key 统计，还能 OTLP 导出到你自己的可观测性系统 |
 
+如果用 `omp --session-dir` 指定了目录，可将它加入[额外会话目录](docs/subsystems/gateway-sessions.md#which-agents-sessions-magpie-reads)，让会话和用量页也能显示这些记录。
+
 ### 共享
 
 | | |

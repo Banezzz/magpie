@@ -1,11 +1,13 @@
 package sessions
 
 import (
+	"encoding/json"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/yetone/magpie/internal/appdir"
 )
@@ -46,6 +48,59 @@ func ompRootsIn(dir string) []string {
 	return append(roots, profiles...)
 }
 
+// ompSessionDirs names the literal folders passed to omp --session-dir.
+// Unlike the usual roots, each holds its session files directly.
+func ompSessionDirs() []string {
+	path := filepath.Join(appdir.Config(), "omp-session-dirs.json")
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 64<<10 {
+		return nil
+	}
+	b, err := os.ReadFile(path)
+	var dirs []string
+	if err != nil || json.Unmarshal(b, &dirs) != nil {
+		return nil
+	}
+	out := dirs[:0]
+	seen := map[string]bool{}
+	for _, dir := range dirs {
+		if !filepath.IsAbs(dir) || strings.ContainsAny(dir, "\x00\r\n") {
+			continue
+		}
+		dir = filepath.Clean(dir)
+		if !seen[dir] {
+			seen[dir] = true
+			out = append(out, dir)
+		}
+	}
+	return out
+}
+
+// Only the timestamped main files belong here. Do not expand metacharacters
+// in the directory name or follow links to unrelated files.
+func ompExtraPaths() []string {
+	var paths []string
+	for _, dir := range ompSessionDirs() {
+		for _, e := range readDirectory(dir) {
+			if !e.Type().IsRegular() || !strings.HasSuffix(e.Name(), ".jsonl") {
+				continue
+			}
+			stamp, id, ok := strings.Cut(strings.TrimSuffix(e.Name(), ".jsonl"), "_")
+			if !ok || !safeID.MatchString(id) {
+				continue
+			}
+			if len(stamp) != 24 || stamp[19] != '-' {
+				continue
+			}
+			if _, err := time.Parse("2006-01-02T15-04-05.000Z", stamp[:19]+"."+stamp[20:]); err != nil {
+				continue
+			}
+			paths = append(paths, filepath.Join(dir, e.Name()))
+		}
+	}
+	return paths
+}
+
 func ompFiles() []file {
 	if !Reads("omp") {
 		return nil
@@ -55,7 +110,7 @@ func ompFiles() []file {
 	for _, root := range ompSessionRoots() {
 		out = ompFilesUnder(out, seen, root)
 	}
-	return out
+	return ompFilesAt(out, seen, ompExtraPaths(), true)
 }
 
 // ompFilesIn are the sessions in a distro's omp folder (~/.omp/agent) and
@@ -94,21 +149,25 @@ func ompProfile(path string) string {
 // <time>_<id>.jsonl, and its subagents' and advisor's beside it.
 func ompFilesUnder(out []file, seen map[string]bool, root string) []file {
 	paths, _ := filepath.Glob(filepath.Join(root, "*", "*.jsonl"))
+	return ompFilesAt(out, seen, paths, false)
+}
+
+func ompFilesAt(out []file, seen map[string]bool, paths []string, extra bool) []file {
 	for _, p := range paths {
-		if seen[p] {
-			continue
-		}
-		seen[p] = true
 		name := strings.TrimSuffix(filepath.Base(p), ".jsonl")
 		_, id, ok := strings.Cut(name, "_")
 		if !ok || id == "" {
 			continue
 		}
 		key := "omp:" + id
+		if seen[p] || extra && seen[key] {
+			continue
+		}
 		f := file{agent: "omp", key: key, path: p, main: true}
 		if !stat(&f) {
 			continue
 		}
+		seen[p], seen[key] = true, true
 		out = append(out, f)
 		// its subagents and advisor, at any depth
 		filepath.WalkDir(strings.TrimSuffix(p, ".jsonl"), func(q string, d fs.DirEntry, err error) error {
@@ -122,7 +181,7 @@ func ompFilesUnder(out []file, seen map[string]bool, root string) []file {
 				}
 				return nil
 			}
-			if !strings.HasSuffix(q, ".jsonl") {
+			if extra && d.Type()&os.ModeSymlink != 0 || !strings.HasSuffix(q, ".jsonl") {
 				return nil
 			}
 			sub := file{agent: "omp", key: key, path: q}
